@@ -64,10 +64,20 @@ clipe foi bakeado como ação a 30 fps e reexportado.
   descartados; `eye/button/glovecuff/shoecuff` seguem os pais em repouso.
 - **Adaptações às proporções:** amplitude da cabeça 0,85× (cabeça gigante),
   coluna 0,9×, ombro 0,8×, mão 0,9×, dedos 1,1× (3 segmentos vs 4);
-  braços abertos 8–11° pra fora (mão não atravessa shorts/corpo), pernas
-  2,5° pra fora; passada/balanço ampliados na locomoção (pernas curtas:
-  Walking 1,25×/1,2×, Running 1,15×/1,1×); pitch do pé 0,35× e dos dedos
+  pernas 2,5° pra fora; passada ampliada na locomoção (pernas curtas:
+  Walking 1,25×, Running 1,15×); pitch do pé 0,35× e dos dedos
   do pé 0,45× — com sapato daquele tamanho, o toe-off humano fura o chão.
+- **Braços pra fora (correção 2, 01/01/2027):** o ombro do Mickey fica a
+  x=0,062 e o shorts vai até ~±0,11, então braço humano pendurado reto põe
+  a luva dentro do shorts — era o "braço quase pra dentro do corpo" que o
+  Anthony viu jogando. Causa dupla: abdução antiga de só 8–11° e amplitude
+  de braço >1 na locomoção amplificando o delta desde a T-pose (empurrava
+  pra dentro). Agora abdução de 18–30° por clipe (Idle 30°, Walking 28°,
+  Running/Ré 26°, Laughing 28°, Pointing 22°, pulos 18°), escalada por
+  quanto o braço está pra baixo — braço levantado/apontando não gira pra
+  dentro da cabeça — com antebraço a 0,7× e mão a 0,2× da mesma abertura,
+  e amplitude de braço 0,92–0,95× na locomoção. Luvas fora do shorts e
+  cotovelos visíveis em todos os clipes (prints `prints/correcao2/`).
 - **Quadril in-place:** translação horizontal removida (o jogo move o
   personagem). Vertical preservada ×0,28 (entre a razão do quadril 0,314 e
   a da perna 0,262), com referência por clipe (topo do bob na locomoção,
