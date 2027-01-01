@@ -16,6 +16,12 @@ pulos, rindo, apontando), com rabinho e orelhas acompanhando e expressões
 faciais por movimento: feliz/piscando, rindo, confuso/pensativo, surpreso,
 bravo rapidinho no pouso.
 
+Velocidade de deslocamento e cadência dos clipes são casadas com a passada
+medida de cada animação (andar 1,7 m/s, correr 3,5 m/s, ré 1,15 m/s, com
+timeScale proporcional à velocidade), e o pulo é sincronizado com os pés do
+clipe — sem patinar e sem pop no pouso. Direções são relativas à câmera:
+direita na tela é direita no jogo, no teclado e no joystick.
+
 ## Créditos e licenças
 - Cenário: This work is based on "mickey_mouse_clubhouse"
   (https://sketchfab.com/3d-models/mickey-mouse-clubhouse-b6bf174d1c444c8fa63730df59edba95)

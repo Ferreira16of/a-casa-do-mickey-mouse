@@ -33,7 +33,8 @@
   .abtn{width:64px;height:64px;border-radius:50%;border:3px solid #fff;color:#fff;font-weight:900;font-size:11px;padding:0;box-shadow:0 4px 0 rgba(0,0,0,.3);cursor:pointer;touch-action:none;user-select:none;-webkit-user-select:none}
   .abtn:active,.abtn.ativo{transform:translateY(3px);box-shadow:0 1px 0 rgba(0,0,0,.3)}
   #btnPular{background:#2a9d8f}#btnCorrer{background:#4361ee}#btnRir{background:#f77f00}#btnApontar{background:#d62828}
-  @media (hover:hover) and (pointer:fine){ #joy{opacity:.35} }
+  /* desktop com mouse/teclado: sem joystick/botões de toque na tela */
+  @media (hover:hover) and (pointer:fine){ #joy,#btns{display:none} }
 </style>
 </head>
 <body>
@@ -46,7 +47,7 @@
 </div>
 <div id="hud">
   <div id="title">🏠 A Casa do Mickey Mouse</div>
-  <div id="hint">WASD / joystick pra andar · arraste pra olhar</div>
+  <div id="hint">WASD pra andar · Shift corre · Espaço pula · F ri · E aponta</div>
   <div id="fps"></div>
   <div id="joy"><div id="joyKnob"></div></div>
   <div id="btns">
@@ -72,7 +73,9 @@ const ACOES = {
   correr:{clipe:'Running',loop:true}, re:{clipe:'Running_Backward',loop:true},
   virar:{clipe:'Running_Turn_180'}, puloSobe:{clipe:'Jumping_Up'},
   puloAr:{clipe:'Jumping',loop:true}, puloDesce:{clipe:'Jumping_Down'},
-  puloCorrendo:{clipe:'Running_Jump'}, rir:{clipe:'Laughing'}, apontar:{clipe:'Pointing'},
+  puloCorrendo:{clipe:'Running_Jump'},
+  /* rir/apontar: clipe longo acelerado e trava curta, pés plantados */
+  rir:{clipe:'Laughing',vel:1.6,trava:2.4}, apontar:{clipe:'Pointing',vel:1.15,trava:2.2},
   acenar:{procedural:'acenar'}, joia:{procedural:'joia'},
 };
 /* colisores medidos do cenário (CENARIO.md), escala 0,0006, círculos enxutos */
@@ -207,19 +210,20 @@ function animarProcedural(t,dt){
     pal.morphTargetInfluences[pal.morphTargetDictionary['EyelidOpen.R']]=aberto;}
 }
 let acaoAtual=null,clipeAtual='';
-function tocarClipe(nome,{loop=false,fade=.22,vel=1}={}){
+function tocarClipe(nome,{loop=false,fade=.22,vel=1,inicio=0}={}){
   if(!mixer||!clips[nome])return false;
-  if(clipeAtual===nome&&acaoAtual&&acaoAtual.isRunning())return true;
+  if(clipeAtual===nome&&acaoAtual&&acaoAtual.isRunning()){acaoAtual.timeScale=vel;return true;}
   const a=mixer.clipAction(clips[nome]);
   a.reset();a.setLoop(loop?THREE.LoopRepeat:THREE.LoopOnce);a.clampWhenFinished=!loop;
-  a.timeScale=vel;a.enabled=true;a.setEffectiveWeight(1);a.play();
+  a.time=inicio;a.timeScale=vel;a.enabled=true;a.setEffectiveWeight(1);a.play();
   if(acaoAtual&&acaoAtual!==a)acaoAtual.crossFadeTo(a,fade,false);
   acaoAtual=a;clipeAtual=nome;return true;
 }
 function tocarAcao(nome){
-  const def=ACOES[nome];if(!def)return;
-  if(def.clipe&&tocarClipe(def.clipe,{loop:!!def.loop})){
-    estado.acao=null;estado.travadoAte=performance.now()+Math.min(clips[def.clipe].duration,2.8)*1000;
+  const def=ACOES[nome];if(!def||estado.pulo)return;
+  if(def.clipe&&tocarClipe(def.clipe,{loop:!!def.loop,vel:def.vel||1,fade:.18})){
+    estado.acao=null;
+    estado.travadoAte=performance.now()+(def.trava||Math.min(clips[def.clipe].duration,2.8))*1000;
   }else if(def.procedural){estado.acao=def.procedural;estado.acaoT=0;}
 }
 
@@ -245,7 +249,7 @@ joyEl.addEventListener('pointermove',e=>{if(e.pointerId===joy.id)joyMove(e);});
 const joyEnd=e=>{if(e.pointerId===joy.id){joy.id=null;joy.x=joy.y=0;knob.style.transform='';}};
 joyEl.addEventListener('pointerup',joyEnd);joyEl.addEventListener('pointercancel',joyEnd);
 
-let camYaw=SPAWN.rotY,camPitch=.34,camDist=4.6,arrastando=null;
+let camYaw=SPAWN.rotY,camPitch=.30,camDist=3.9,arrastando=null;
 canvas.addEventListener('pointerdown',e=>arrastando={id:e.pointerId,x:e.clientX,y:e.clientY});
 canvas.addEventListener('pointermove',e=>{
   if(!arrastando||e.pointerId!==arrastando.id)return;
@@ -255,11 +259,23 @@ canvas.addEventListener('pointermove',e=>{
 });
 const solta=()=>arrastando=null;
 canvas.addEventListener('pointerup',solta);canvas.addEventListener('pointercancel',solta);
-addEventListener('wheel',e=>camDist=THREE.MathUtils.clamp(camDist+e.deltaY*.01,4,13),{passive:true});
+addEventListener('wheel',e=>camDist=THREE.MathUtils.clamp(camDist+e.deltaY*.01,3,13),{passive:true});
 
-function pular(){if(estado.noChao&&mickey){estado.vy=5.4;estado.noChao=false;
-  if(estado.velocidade>4.2)tocarClipe('Running_Jump',{fade:.12});
-  else if(tocarClipe('Jumping_Up',{fade:.1}))setTimeout(()=>{if(!estado.noChao)tocarClipe('Jumping',{loop:true,fade:.18});},240);}}
+/* Pulo sincronizado com os pés do clipe (medido frame a frame):
+   Jumping offset 0,18s a 1,25× decola aos 0,28s e pousa aos 0,72s;
+   Running_Jump a 1,25× pousa aos 0,46s. A física só soma uma parábola
+   extra sobre a janela em que os pés já estão no ar no clipe. */
+function pular(){
+  if(!mickey||estado.pulo||performance.now()<(estado.travadoAte||0))return;
+  const correndo=estado.velocidade>2.4;
+  const ok=correndo?tocarClipe('Running_Jump',{fade:.12,vel:1.25})
+                   :tocarClipe('Jumping',{fade:.12,vel:1.25,inicio:.18});
+  if(!ok)return;
+  estado.pulo=correndo?{t0:performance.now(),decola:.02,pousa:.46,fim:.62,h:.22}
+                      :{t0:performance.now(),decola:.28,pousa:.72,fim:1.02,h:.18};
+  estado.noChao=false;
+  estado.travadoAte=performance.now()+estado.pulo.fim*1000;
+}
 const btn=(id,fn)=>document.getElementById(id).addEventListener('pointerdown',e=>{e.preventDefault();fn(e.currentTarget);});
 btn('btnPular',pular);
 btn('btnRir',()=>tocarAcao('rir'));
@@ -297,7 +313,8 @@ if(new URLSearchParams(location.search).has('fps'))fpsEl.style.display='block';
 
 function loop(){
   requestAnimationFrame(loop);
-  const dt=Math.min(relogio.getDelta(),.05),t=relogio.elapsedTime;
+  /* dt real até 0,1s: em fps baixo o jogo não entra em câmera lenta */
+  const dt=Math.min(relogio.getDelta(),.1),t=relogio.elapsedTime;
   if(mickey){
     let ix=joy.x,iz=joy.y;
     if(teclas.KeyW||teclas.ArrowUp)iz-=1;
@@ -306,25 +323,34 @@ function loop(){
     if(teclas.KeyD||teclas.ArrowRight)ix+=1;
     const mag=Math.min(1,Math.hypot(ix,iz));
     const querCorrer=estado.correndo||teclas.ShiftLeft||teclas.ShiftRight;
-    const velAlvo=mag*(querCorrer?6.2:3.3);
-    estado.velocidade+=(velAlvo-estado.velocidade)*Math.min(1,dt*7);
-    const deRe = iz>.55&&Math.abs(ix)<.5&&mag>.5;
+    const deRe=iz>.55&&Math.abs(ix)<.5&&mag>.5;
     estado.deRe=deRe;
-    if(mag>.08){
-      const ang=deRe?camYaw:Math.atan2(ix,-iz)+camYaw;
-      let difBruto=ang-estado.rotY;
-      while(difBruto>Math.PI)difBruto-=Math.PI*2;
-      while(difBruto<-Math.PI)difBruto+=Math.PI*2;
-      if(!deRe&&estado.velocidade>4.4&&Math.abs(difBruto)>2.35&&performance.now()>(estado.virarCooldown||0)){
-        tocarClipe('Running_Turn_180',{fade:.1});
-        estado.virarCooldown=performance.now()+1400;
-      }
-      let dif=ang-estado.rotY;
+    const travado=performance.now()<(estado.travadoAte||0);
+    /* Velocidades casadas com a passada medida dos clipes (patinação era
+       5,9× andando e 3,8× correndo): andar 1,7, correr 3,5, ré 1,15 m/s,
+       com timeScale proporcional à velocidade todo frame. */
+    let velAlvo=travado&&!estado.pulo?0:mag*(deRe?1.15:querCorrer?3.5:1.7);
+    let dif=0;
+    if(mag>.08&&!travado){
+      /* Direção relativa à câmera: direita da tela = direita.
+         (antes era camYaw+atan2, que espelhava A/D e o joystick) */
+      const ang=deRe?camYaw:camYaw-Math.atan2(ix,-iz);
+      dif=ang-estado.rotY;
       while(dif>Math.PI)dif-=Math.PI*2;
       while(dif<-Math.PI)dif+=Math.PI*2;
-      estado.rotY+=dif*Math.min(1,dt*11);
+      /* freia na curva fechada em vez de pivotar patinando */
+      if(!deRe&&Math.abs(dif)>1.05)velAlvo*=Math.max(.35,Math.cos(dif));
+      const maxGiro=(querCorrer?5.2:7.3)*dt*(.35+.65*Math.min(1,Math.abs(dif)/1.2));
+      estado.rotY+=THREE.MathUtils.clamp(dif,-maxGiro,maxGiro);
     }
-    const passo=estado.velocidade*dt*(deRe?-1:1);
+    if(estado.pulo){ /* agachamento/absorção do pulo: momento reduzido */
+      const tp=(performance.now()-estado.pulo.t0)/1000;
+      if(tp<estado.pulo.decola||tp>estado.pulo.pousa)velAlvo=Math.min(velAlvo,estado.velocidade*.4);
+    }
+    const taxa=velAlvo>estado.velocidade?6:8;
+    estado.velocidade+=(velAlvo-estado.velocidade)*(1-Math.exp(-taxa*dt));
+    if(estado.velocidade<.02&&velAlvo===0)estado.velocidade=0;
+    const passo=estado.velocidade*dt*(deRe&&!travado?-1:1);
     mickey.position.x+=Math.sin(estado.rotY)*passo;
     mickey.position.z+=Math.cos(estado.rotY)*passo;
     mickey.rotation.y=estado.rotY;
@@ -336,27 +362,36 @@ function loop(){
       const dx=mickey.position.x-c.x,dz=mickey.position.z-c.z,d2=dx*dx+dz*dz,r=c.r+.42;
       if(d2<r*r&&d2>1e-6){const d=Math.sqrt(d2);mickey.position.x=c.x+dx/d*r;mickey.position.z=c.z+dz/d*r;}
     }
-    if(!estado.noChao){
-      estado.alturaPulo+=estado.vy*dt;estado.vy-=13.5*dt;
-      if(estado.alturaPulo<=0){estado.alturaPulo=0;estado.vy=0;estado.noChao=true;tocarClipe('Jumping_Down',{fade:.12});estado.travadoAte=performance.now()+380;}
+    if(estado.pulo){
+      const p=estado.pulo,tp=(performance.now()-p.t0)/1000;
+      if(tp>=p.decola&&tp<=p.pousa){const u=(tp-p.decola)/(p.pousa-p.decola);
+        estado.alturaPulo=4*p.h*u*(1-u);}
+      else estado.alturaPulo=0;
+      estado.noChao=tp>=p.pousa;
+      if(tp>=p.fim){estado.pulo=null;estado.alturaPulo=0;estado.noChao=true;}
     }
     if(estado.acao){estado.acaoT+=dt;if(estado.acaoT>1.6)estado.acao=null;}
     if(mixer){
-      const travado=performance.now()<(estado.travadoAte||0);
-      if(estado.noChao&&!travado){
-        if(estado.deRe&&estado.velocidade>.4)tocarClipe('Running_Backward',{loop:true,fade:.18});
-        else if(estado.velocidade>4.2)tocarClipe('Running',{loop:true,fade:.2});
-        else if(estado.velocidade>.35)tocarClipe('Walking',{loop:true,fade:.2});
+      if(!travado){
+        const v=estado.velocidade;
+        if(v>2.1)estado.modoCorrida=true;
+        if(v<1.9)estado.modoCorrida=false;
+        if(deRe&&v>.22)tocarClipe('Running_Backward',{loop:true,fade:.18,vel:Math.max(.7,v/.85)});
+        else if(estado.modoCorrida&&v>.22)tocarClipe('Running',{loop:true,fade:.22,vel:Math.max(1,v/1.85)});
+        else if(v>.22)tocarClipe('Walking',{loop:true,fade:.22,vel:Math.max(.8,v/.78)});
         else tocarClipe('Idle',{loop:true,fade:.3});
       }
       mixer.update(dt);
       mickey.position.y=LIMITES.chao+estado.alturaPulo;
+      /* metade do bob do spine de volta: lift anti-penetração exagerava */
+      if(['Walking','Running','Running_Backward'].includes(clipeAtual)&&ossos._spine)
+        mickey.position.y-=THREE.MathUtils.clamp(.35*(ossos._spine.position.y-.338),-.02,.02);
     }else animarProcedural(t,dt);
-    camAlvo.set(mickey.position.x,mickey.position.y+1.55,mickey.position.z);
+    camAlvo.set(mickey.position.x,mickey.position.y+1.35,mickey.position.z);
     _v.set(camAlvo.x-Math.sin(camYaw)*Math.cos(camPitch)*camDist,
            Math.max(camAlvo.y+Math.sin(camPitch)*camDist,LIMITES.chao+.6),
            camAlvo.z-Math.cos(camYaw)*Math.cos(camPitch)*camDist);
-    camPos.lerp(_v,Math.min(1,dt*5.5));
+    camPos.lerp(_v,1-Math.exp(-5.5*dt));
     camera.position.copy(camPos);camera.lookAt(camAlvo);
     sol.position.set(mickey.position.x+18,30,mickey.position.z+12);
     sol.target.position.copy(mickey.position);
@@ -367,8 +402,12 @@ function loop(){
 }
 addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);});
 window.__jogo={get mickey(){return mickey},estado,tocarAcao,pular,
+  get clipe(){return clipeAtual},
   andar(frente=1,lado=0){joy.y=-frente;joy.x=lado;},parar(){joy.x=joy.y=0;},
-  camera(yaw,pitch,dist){if(yaw!==undefined)camYaw=yaw;if(pitch!==undefined)camPitch=pitch;if(dist!==undefined)camDist=dist;}};
+  camera(yaw,pitch,dist){if(yaw!==undefined)camYaw=yaw;if(pitch!==undefined)camPitch=pitch;if(dist!==undefined)camDist=dist;},
+  /* posição do Mickey na tela em NDC (-1 esquerda, +1 direita) p/ testes */
+  tela(){if(!mickey)return null;const v=mickey.position.clone();v.y+=.6;v.project(camera);
+    return {x:+v.x.toFixed(3),y:+v.y.toFixed(3)};}};
 iniciar().catch(err=>{loadmsg.textContent='Ops! Não carregou: '+err.message;console.error(err);});
 loop();
 </script>
