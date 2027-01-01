@@ -1,0 +1,376 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>A Casa do Mickey Mouse</title>
+<meta name="description" content="Jogo web: ande com o Mickey pela Casa do Mickey Mouse.">
+<style>
+  *{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{width:100%;height:100%;overflow:hidden;background:#8fd3f4;font-family:"Trebuchet MS","Comic Sans MS",system-ui,sans-serif;touch-action:none;overscroll-behavior:none}
+  #c{position:fixed;inset:0;display:block}
+  #loading{position:fixed;inset:0;z-index:30;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;background:linear-gradient(180deg,#7ec8f7 0%,#bfe9ff 55%,#d9f6c9 100%);transition:opacity .5s}
+  #loading.done{opacity:0;pointer-events:none}
+  .ears{position:relative;width:110px;height:96px;animation:bounce 1s ease-in-out infinite}
+  .ears i{position:absolute;background:#222;border-radius:50%}
+  .ears i:nth-child(1){width:52px;height:52px;left:0;top:0}
+  .ears i:nth-child(2){width:52px;height:52px;right:0;top:0}
+  .ears i:nth-child(3){width:76px;height:76px;left:17px;top:20px}
+  @keyframes bounce{0%,100%{transform:translateY(0)}50%{transform:translateY(-10px)}}
+  #loading h1{font-size:clamp(26px,6vw,44px);color:#d62828;text-shadow:2px 2px 0 #fff,-1px -1px 0 #fff,1px -1px 0 #fff,-1px 1px 0 #fff;text-align:center;padding:0 16px}
+  #barwrap{width:min(320px,76vw);height:20px;background:#fff;border:3px solid #222;border-radius:999px;overflow:hidden}
+  #bar{height:100%;width:0%;background:repeating-linear-gradient(45deg,#ffd23f 0 14px,#ffb703 14px 28px);transition:width .25s}
+  #loadmsg{color:#17557a;font-weight:700;font-size:15px}
+  #hud{position:fixed;inset:0;z-index:10;pointer-events:none;opacity:0;transition:opacity .5s}
+  #hud.on{opacity:1}
+  #title{position:absolute;top:calc(10px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);background:#d62828;color:#fff;font-weight:900;font-size:clamp(14px,4.6vw,22px);padding:7px 20px;border-radius:999px;border:3px solid #fff;box-shadow:0 4px 0 rgba(0,0,0,.25);white-space:nowrap}
+  #hint{position:absolute;top:calc(56px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);background:rgba(255,255,255,.88);color:#17557a;font-weight:700;font-size:13px;padding:4px 14px;border-radius:999px;white-space:nowrap}
+  #credits{position:absolute;left:8px;bottom:calc(6px + env(safe-area-inset-bottom));color:rgba(255,255,255,.9);font-size:10px;text-shadow:0 1px 2px rgba(0,0,0,.5);max-width:46vw}
+  #fps{position:absolute;right:10px;top:calc(10px + env(safe-area-inset-top));background:rgba(0,0,0,.55);color:#7CFC00;font:700 13px monospace;padding:3px 9px;border-radius:8px;display:none}
+  #joy{position:absolute;left:calc(18px + env(safe-area-inset-left));bottom:calc(26px + env(safe-area-inset-bottom));width:128px;height:128px;border-radius:50%;background:rgba(255,255,255,.28);border:3px solid rgba(255,255,255,.85);pointer-events:auto;touch-action:none}
+  #joyKnob{position:absolute;left:50%;top:50%;width:56px;height:56px;margin:-28px 0 0 -28px;border-radius:50%;background:#ffd23f;border:3px solid #222;box-shadow:0 4px 0 rgba(0,0,0,.3)}
+  #btns{position:absolute;right:calc(16px + env(safe-area-inset-right));bottom:calc(22px + env(safe-area-inset-bottom));display:grid;grid-template-columns:64px 64px;gap:12px;pointer-events:auto}
+  .abtn{width:64px;height:64px;border-radius:50%;border:3px solid #fff;color:#fff;font-weight:900;font-size:11px;padding:0;box-shadow:0 4px 0 rgba(0,0,0,.3);cursor:pointer;touch-action:none;user-select:none;-webkit-user-select:none}
+  .abtn:active,.abtn.ativo{transform:translateY(3px);box-shadow:0 1px 0 rgba(0,0,0,.3)}
+  #btnPular{background:#2a9d8f}#btnCorrer{background:#4361ee}#btnRir{background:#f77f00}#btnApontar{background:#d62828}
+  @media (hover:hover) and (pointer:fine){ #joy{opacity:.35} }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="loading">
+  <div class="ears"><i></i><i></i><i></i></div>
+  <h1>A Casa do Mickey Mouse</h1>
+  <div id="barwrap"><div id="bar"></div></div>
+  <div id="loadmsg">Preparando a casa…</div>
+</div>
+<div id="hud">
+  <div id="title">🏠 A Casa do Mickey Mouse</div>
+  <div id="hint">WASD / joystick pra andar · arraste pra olhar</div>
+  <div id="fps"></div>
+  <div id="joy"><div id="joyKnob"></div></div>
+  <div id="btns">
+    <button class="abtn" id="btnRir">RIR 😂</button>
+    <button class="abtn" id="btnApontar">APONTAR</button>
+    <button class="abtn" id="btnCorrer">CORRER</button>
+    <button class="abtn" id="btnPular">PULAR</button>
+  </div>
+  <div id="credits">Cenário “mickey_mouse_clubhouse” por anaskamilzakaria (CC-BY-4.0)</div>
+</div>
+<script type="importmap">
+{"imports":{"three":"./vendor/three.module.js","three/addons/":"./vendor/addons/"}}
+</script>
+<script type="module">
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+
+/* A Casa do Mickey Mouse — mundo aberto v1.
+   AÇÕES: mapa central. Quando chegarem os movimentos 3D do Anthony,
+   registrar o clipe aqui (nome no GLB) liga o controle automaticamente. */
+const ACOES = {
+  parado:{clipe:'Idle',loop:true}, andar:{clipe:'Walking',loop:true},
+  correr:{clipe:'Running',loop:true}, re:{clipe:'Running_Backward',loop:true},
+  virar:{clipe:'Running_Turn_180'}, puloSobe:{clipe:'Jumping_Up'},
+  puloAr:{clipe:'Jumping',loop:true}, puloDesce:{clipe:'Jumping_Down'},
+  puloCorrendo:{clipe:'Running_Jump'}, rir:{clipe:'Laughing'}, apontar:{clipe:'Pointing'},
+  acenar:{procedural:'acenar'}, joia:{procedural:'joia'},
+};
+/* colisores medidos do cenário (CENARIO.md), escala 0,0006, círculos enxutos */
+const COLISORES = [
+ {x:-5.17,z:-0.62,r:2.35},{x:-5.0,z:3.1,r:1.35},{x:9.52,z:-3.23,r:1.95},
+ {x:9.53,z:-3.71,r:1.45},{x:-1.02,z:-9.52,r:1.65},{x:-7.03,z:-8.44,r:1.75},
+ {x:5.67,z:-11.88,r:1.85},{x:-2.61,z:-6.77,r:.95},{x:9.21,z:-3.42,r:.95},
+ {x:10.24,z:2.04,r:.85},{x:-8.82,z:-2.74,r:.95},{x:-11.57,z:4.25,r:1.05},
+ {x:3.56,z:-5.99,r:.8},
+];
+const LIMITES = {minX:-12.4,maxX:12.4,minZ:-13.4,maxZ:11.2,chao:0,centroX:0,centroZ:-0.71,raio:12.1};
+const SPAWN = {x:2.2,z:6.2,rotY:-2.25};
+
+const isMobile = matchMedia('(pointer:coarse)').matches || innerWidth < 820;
+const canvas = document.getElementById('c');
+const renderer = new THREE.WebGLRenderer({canvas,antialias:!isMobile,powerPreference:'high-performance'});
+renderer.setPixelRatio(Math.min(devicePixelRatio,isMobile?1.5:2));
+renderer.setSize(innerWidth,innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.12;
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x8fd3f4);
+scene.fog = new THREE.Fog(0xa8dcf5,34,85);
+const camera = new THREE.PerspectiveCamera(55,innerWidth/innerHeight,0.1,300);
+scene.add(new THREE.HemisphereLight(0xcfefff,0x7ec850,1.05));
+const sol = new THREE.DirectionalLight(0xfff2d8,2.4);
+sol.position.set(18,30,12); sol.castShadow = true;
+sol.shadow.mapSize.set(1024,1024);
+Object.assign(sol.shadow.camera,{left:-17,right:17,top:17,bottom:-17,far:70});
+sol.shadow.bias = -0.0006;
+scene.add(sol,sol.target);
+
+const nuvemMat = new THREE.MeshLambertMaterial({color:0xffffff});
+for(let i=0;i<9;i++){
+  const g = new THREE.Group(), n = 3+(i%3);
+  for(let j=0;j<n;j++){
+    const s = new THREE.Mesh(new THREE.SphereGeometry(1.6+Math.random()*1.6,12,10),nuvemMat);
+    s.position.set(j*2.1-(n-1),Math.random()*.5,Math.random()*.8); s.scale.y=.55; g.add(s);
+  }
+  const a=i/9*Math.PI*2;
+  g.position.set(Math.cos(a)*(26+Math.random()*14),13+Math.random()*5,Math.sin(a)*(26+Math.random()*14));
+  scene.add(g);
+}
+
+const bar=document.getElementById('bar'),loadmsg=document.getElementById('loadmsg');
+const manager=new THREE.LoadingManager();
+manager.onProgress=(u,d,t)=>{bar.style.width=Math.round(d/t*100)+'%';};
+const loader=new GLTFLoader(manager);
+const load=url=>new Promise((res,rej)=>loader.load(url,res,undefined,rej));
+
+let mickey,mixer,clips={},ossos={},repouso={};
+const estado={rotY:SPAWN.rotY,vy:0,noChao:true,fase:0,acao:null,acaoT:0,correndo:false,velocidade:0,alturaPulo:0};
+
+function acharOsso(...ps){const ns=Object.keys(ossos);for(const p of ps){const n=ns.find(n=>p.test(n));if(n)return ossos[n];}return null;}
+function mapearOssos(root){
+  root.traverse(o=>{if(o.isBone){ossos[o.name]=o;repouso[o.name]=o.quaternion.clone();}});
+  const B=n=>ossos[n]||null;
+  ossos._spine=B('spine');ossos._coluna=B('spine.001');ossos._cabeca=B('head');
+  ossos._bracoE=B('upperarm.L');ossos._bracoD=B('upperarm.R');
+  ossos._anteE=B('lowerarm.L');ossos._anteD=B('lowerarm.R');
+  ossos._maoE=B('hand.L');ossos._maoD=B('hand.R');
+  ossos._pernaE=B('upperleg.L');ossos._pernaD=B('upperleg.R');
+  ossos._canelaE=B('lowerleg.L');ossos._canelaD=B('lowerleg.R');
+  ossos._orelhaE=B('ear.L');ossos._orelhaD=B('ear.R');
+  ossos._rabo=['tail','tail.001','tail.002','tail.003','tail.004','tail.005','tail.006','tail.007','tail.008'].map(B).filter(Boolean);
+  ossos._dedosD=['indexfinger.R','indexfinger.001.R','indexfinger.002.R','middlefinger.R','middlefinger.001.R','middlefinger.002.R','pinkyfinger.R','pinkyfinger.001.R','pinkyfinger.002.R'].map(B).filter(Boolean);
+  ossos._polegarD=B('thumb.R');
+  root.traverse(o=>{if(o.isMesh&&o.morphTargetDictionary&&'EyelidOpen.L' in o.morphTargetDictionary)ossos._palpebras=o;});
+  console.log('[Mickey] ossos:',Object.keys(ossos).filter(k=>!k.startsWith('_')).length);
+}
+const _q=new THREE.Quaternion(),_e=new THREE.Euler();
+function girar(osso,x=0,y=0,z=0){if(!osso)return;_q.setFromEuler(_e.set(x,y,z));osso.quaternion.copy(repouso[osso.name]).multiply(_q);}
+function resetarOssos(){for(const k of ['_spine','_coluna','_cabeca','_bracoE','_bracoD','_anteE','_anteD','_maoE','_maoD','_pernaE','_pernaD','_canelaE','_canelaD','_orelhaE','_orelhaD','_polegarD']){const o=ossos[k];if(o)o.quaternion.copy(repouso[o.name]);}
+  for(const o of ossos._rabo||[])o.quaternion.copy(repouso[o.name]);
+  for(const o of ossos._dedosD||[])o.quaternion.copy(repouso[o.name]);}
+
+function animarProcedural(t,dt){
+  resetarOssos();
+  const v=estado.velocidade,correndo=v>4.2;
+  /* pose base: sair da T-pose, rabo curvo */
+  let bracoEX=1.26,bracoDX=1.26,bracoEZ=0,bracoDZ=0,anteEZ=.14,anteDZ=-.14;
+  (ossos._rabo||[]).forEach((o,i)=>girar(o,-.24+Math.sin(t*2.4+i*.5)*.05,0,Math.sin(t*2.4+i*.5)*-.08));
+  if(v>0.15){
+    estado.fase+=dt*(correndo?11:7.5)*Math.min(1,v/3.2+.25);
+    const f=estado.fase,amp=correndo?.72:.5,s=Math.sin(f);
+    girar(ossos._pernaE,0,0,s*amp);girar(ossos._pernaD,0,0,-s*amp);
+    girar(ossos._canelaE,0,0,-Math.max(0,-Math.cos(f))*(correndo?.9:.6));
+    girar(ossos._canelaD,0,0,Math.max(0,Math.cos(f))*(correndo?.9:.6));
+    bracoEZ=-s*(correndo?.55:.34);bracoDZ=s*(correndo?.55:.34);
+    anteEZ=.3+Math.max(0,-s)*.35;anteDZ=-.3-Math.max(0,s)*.35;
+    girar(ossos._spine,correndo?.2:.07,s*.1,0);
+    girar(ossos._cabeca,0,-s*.07,correndo?-.1:-.03);
+    girar(ossos._orelhaE,-.12+Math.sin(f*2)*.07,0,0);girar(ossos._orelhaD,-.12+Math.cos(f*2)*.07,0,0);
+    mickey.position.y=LIMITES.chao+estado.alturaPulo+Math.abs(Math.cos(f))*(correndo?.09:.045);
+  }else{
+    const resp=Math.sin(t*1.8);
+    girar(ossos._spine,.035+resp*.026,0,0);
+    bracoEX+=resp*.045;bracoDX-=resp*.045;
+    girar(ossos._cabeca,0,Math.sin(t*.45)*.22,Math.sin(t*.7)*.05);
+    girar(ossos._orelhaE,-.07+Math.sin(t*1.8)*.05,0,0);
+    girar(ossos._orelhaD,-.07+Math.sin(t*1.8+1)*.05,0,0);
+    mickey.position.y=LIMITES.chao+estado.alturaPulo+Math.max(0,resp)*.01;
+  }
+  if(!estado.noChao){
+    girar(ossos._pernaE,0,0,.6);girar(ossos._pernaD,0,0,.3);
+    girar(ossos._canelaE,0,0,-.85);girar(ossos._canelaD,0,0,.3);
+    bracoEX=-2.5;bracoDX=-2.5;bracoEZ=.4;bracoDZ=-.4;
+  }
+  if(estado.acao==='acenar'){
+    bracoDX=-2.7;bracoDZ=0;anteDZ=-.26;
+    girar(ossos._maoD,Math.sin(estado.acaoT*11)*.5,0,0);
+    girar(ossos._cabeca,0,.2,-.07);
+  }
+  if(estado.acao==='joia'){
+    const sobe=Math.min(1,estado.acaoT*4);
+    bracoDX=1.26+(0.79-1.26)*sobe;anteDZ=-.14+(-1.83+.14)*sobe;
+    for(const o of ossos._dedosD||[])girar(o,1.3*sobe,0,0);
+    girar(ossos._polegarD,-.45*sobe,0,0);
+    girar(ossos._cabeca,0,.14*sobe,-.09*sobe);
+    mickey.position.y+=Math.abs(Math.sin(estado.acaoT*7))*.04*sobe;
+  }
+  girar(ossos._bracoE,bracoEX,0,bracoEZ);girar(ossos._bracoD,bracoDX,0,bracoDZ);
+  girar(ossos._anteE,0,0,anteEZ);girar(ossos._anteD,0,0,anteDZ);
+  /* piscar */
+  const pal=ossos._palpebras;
+  if(pal){const ciclo=t%3.4,aberto=ciclo<3.22?1:Math.abs(ciclo-3.31)/.09;
+    pal.morphTargetInfluences[pal.morphTargetDictionary['EyelidOpen.L']]=aberto;
+    pal.morphTargetInfluences[pal.morphTargetDictionary['EyelidOpen.R']]=aberto;}
+}
+let acaoAtual=null,clipeAtual='';
+function tocarClipe(nome,{loop=false,fade=.22,vel=1}={}){
+  if(!mixer||!clips[nome])return false;
+  if(clipeAtual===nome&&acaoAtual&&acaoAtual.isRunning())return true;
+  const a=mixer.clipAction(clips[nome]);
+  a.reset();a.setLoop(loop?THREE.LoopRepeat:THREE.LoopOnce);a.clampWhenFinished=!loop;
+  a.timeScale=vel;a.enabled=true;a.setEffectiveWeight(1);a.play();
+  if(acaoAtual&&acaoAtual!==a)acaoAtual.crossFadeTo(a,fade,false);
+  acaoAtual=a;clipeAtual=nome;return true;
+}
+function tocarAcao(nome){
+  const def=ACOES[nome];if(!def)return;
+  if(def.clipe&&tocarClipe(def.clipe,{loop:!!def.loop})){
+    estado.acao=null;estado.travadoAte=performance.now()+Math.min(clips[def.clipe].duration,2.8)*1000;
+  }else if(def.procedural){estado.acao=def.procedural;estado.acaoT=0;}
+}
+
+const teclas={};
+addEventListener('keydown',e=>{teclas[e.code]=true;
+  if(e.code==='Space'){e.preventDefault();pular();}
+  if(e.code==='KeyE')tocarAcao('apontar');
+  if(e.code==='KeyF')tocarAcao('rir');
+  if(e.code==='KeyQ')tocarAcao('joia');});
+addEventListener('keyup',e=>teclas[e.code]=false);
+
+const joy={x:0,y:0,id:null};
+const joyEl=document.getElementById('joy'),knob=document.getElementById('joyKnob');
+function joyMove(e){
+  const r=joyEl.getBoundingClientRect();
+  let dx=(e.clientX-(r.left+r.width/2))/(r.width/2);
+  let dy=(e.clientY-(r.top+r.height/2))/(r.height/2);
+  const m=Math.hypot(dx,dy);if(m>1){dx/=m;dy/=m;}
+  joy.x=dx;joy.y=dy;knob.style.transform=`translate(${dx*36}px,${dy*36}px)`;
+}
+joyEl.addEventListener('pointerdown',e=>{joy.id=e.pointerId;joyEl.setPointerCapture(e.pointerId);joyMove(e);});
+joyEl.addEventListener('pointermove',e=>{if(e.pointerId===joy.id)joyMove(e);});
+const joyEnd=e=>{if(e.pointerId===joy.id){joy.id=null;joy.x=joy.y=0;knob.style.transform='';}};
+joyEl.addEventListener('pointerup',joyEnd);joyEl.addEventListener('pointercancel',joyEnd);
+
+let camYaw=SPAWN.rotY,camPitch=.34,camDist=4.6,arrastando=null;
+canvas.addEventListener('pointerdown',e=>arrastando={id:e.pointerId,x:e.clientX,y:e.clientY});
+canvas.addEventListener('pointermove',e=>{
+  if(!arrastando||e.pointerId!==arrastando.id)return;
+  camYaw-=(e.clientX-arrastando.x)*.0052;
+  camPitch=THREE.MathUtils.clamp(camPitch+(e.clientY-arrastando.y)*.004,.06,1.15);
+  arrastando.x=e.clientX;arrastando.y=e.clientY;
+});
+const solta=()=>arrastando=null;
+canvas.addEventListener('pointerup',solta);canvas.addEventListener('pointercancel',solta);
+addEventListener('wheel',e=>camDist=THREE.MathUtils.clamp(camDist+e.deltaY*.01,4,13),{passive:true});
+
+function pular(){if(estado.noChao&&mickey){estado.vy=5.4;estado.noChao=false;
+  if(estado.velocidade>4.2)tocarClipe('Running_Jump',{fade:.12});
+  else if(tocarClipe('Jumping_Up',{fade:.1}))setTimeout(()=>{if(!estado.noChao)tocarClipe('Jumping',{loop:true,fade:.18});},240);}}
+const btn=(id,fn)=>document.getElementById(id).addEventListener('pointerdown',e=>{e.preventDefault();fn(e.currentTarget);});
+btn('btnPular',pular);
+btn('btnRir',()=>tocarAcao('rir'));
+btn('btnApontar',()=>tocarAcao('apontar'));
+btn('btnCorrer',el=>{estado.correndo=!estado.correndo;el.classList.toggle('ativo',estado.correndo);});
+
+async function iniciar(){
+  loadmsg.textContent='Montando a Casa do Mickey…';
+  const [cenarioG,mickeyG]=await Promise.all([load('assets/cenario.glb'),load('assets/mickey.glb')]);
+  const cenario=cenarioG.scene;
+  cenario.scale.setScalar(0.0006); /* 44m -> ~26m, porta ~3,3m pro Mickey de 1,10 */
+  cenario.traverse(o=>{if(o.isMesh){o.castShadow=false;o.receiveShadow=true;}}); /* sombra só do Mickey: fps no A32 */
+  scene.add(cenario);
+  mickey=mickeyG.scene;
+  mickey.traverse(o=>{if(o.isMesh){o.castShadow=true;o.frustumCulled=false;}});
+  mickey.position.set(SPAWN.x,LIMITES.chao,SPAWN.z);
+  scene.add(mickey);
+  mapearOssos(mickey);
+  if(mickeyG.animations.length){
+    mixer=new THREE.AnimationMixer(mickey);
+    for(const c of mickeyG.animations)clips[c.name]=c;
+    console.log('[Mickey] clipes:',Object.keys(clips).join(', '));
+  }
+  document.getElementById('loading').classList.add('done');
+  document.getElementById('hud').classList.add('on');
+  if(isMobile)document.getElementById('hint').textContent='Joystick pra andar · arraste pra olhar';
+  window.__JOGO_PRONTO__=true;
+}
+
+const relogio=new THREE.Clock();
+const camAlvo=new THREE.Vector3(),camPos=new THREE.Vector3(0,6,16),_v=new THREE.Vector3();
+let fpsN=0,fpsT=0;
+const fpsEl=document.getElementById('fps');
+if(new URLSearchParams(location.search).has('fps'))fpsEl.style.display='block';
+
+function loop(){
+  requestAnimationFrame(loop);
+  const dt=Math.min(relogio.getDelta(),.05),t=relogio.elapsedTime;
+  if(mickey){
+    let ix=joy.x,iz=joy.y;
+    if(teclas.KeyW||teclas.ArrowUp)iz-=1;
+    if(teclas.KeyS||teclas.ArrowDown)iz+=1;
+    if(teclas.KeyA||teclas.ArrowLeft)ix-=1;
+    if(teclas.KeyD||teclas.ArrowRight)ix+=1;
+    const mag=Math.min(1,Math.hypot(ix,iz));
+    const querCorrer=estado.correndo||teclas.ShiftLeft||teclas.ShiftRight;
+    const velAlvo=mag*(querCorrer?6.2:3.3);
+    estado.velocidade+=(velAlvo-estado.velocidade)*Math.min(1,dt*7);
+    const deRe = iz>.55&&Math.abs(ix)<.5&&mag>.5;
+    estado.deRe=deRe;
+    if(mag>.08){
+      const ang=deRe?camYaw:Math.atan2(ix,-iz)+camYaw;
+      let difBruto=ang-estado.rotY;
+      while(difBruto>Math.PI)difBruto-=Math.PI*2;
+      while(difBruto<-Math.PI)difBruto+=Math.PI*2;
+      if(!deRe&&estado.velocidade>4.4&&Math.abs(difBruto)>2.35&&performance.now()>(estado.virarCooldown||0)){
+        tocarClipe('Running_Turn_180',{fade:.1});
+        estado.virarCooldown=performance.now()+1400;
+      }
+      let dif=ang-estado.rotY;
+      while(dif>Math.PI)dif-=Math.PI*2;
+      while(dif<-Math.PI)dif+=Math.PI*2;
+      estado.rotY+=dif*Math.min(1,dt*11);
+    }
+    const passo=estado.velocidade*dt*(deRe?-1:1);
+    mickey.position.x+=Math.sin(estado.rotY)*passo;
+    mickey.position.z+=Math.cos(estado.rotY)*passo;
+    mickey.rotation.y=estado.rotY;
+    {const dx=mickey.position.x-LIMITES.centroX,dz=mickey.position.z-LIMITES.centroZ;
+     const d=Math.hypot(dx,dz);
+     if(d>LIMITES.raio){mickey.position.x=LIMITES.centroX+dx/d*LIMITES.raio;
+                        mickey.position.z=LIMITES.centroZ+dz/d*LIMITES.raio;}}
+    for(const c of COLISORES){
+      const dx=mickey.position.x-c.x,dz=mickey.position.z-c.z,d2=dx*dx+dz*dz,r=c.r+.42;
+      if(d2<r*r&&d2>1e-6){const d=Math.sqrt(d2);mickey.position.x=c.x+dx/d*r;mickey.position.z=c.z+dz/d*r;}
+    }
+    if(!estado.noChao){
+      estado.alturaPulo+=estado.vy*dt;estado.vy-=13.5*dt;
+      if(estado.alturaPulo<=0){estado.alturaPulo=0;estado.vy=0;estado.noChao=true;tocarClipe('Jumping_Down',{fade:.12});estado.travadoAte=performance.now()+380;}
+    }
+    if(estado.acao){estado.acaoT+=dt;if(estado.acaoT>1.6)estado.acao=null;}
+    if(mixer){
+      const travado=performance.now()<(estado.travadoAte||0);
+      if(estado.noChao&&!travado){
+        if(estado.deRe&&estado.velocidade>.4)tocarClipe('Running_Backward',{loop:true,fade:.18});
+        else if(estado.velocidade>4.2)tocarClipe('Running',{loop:true,fade:.2});
+        else if(estado.velocidade>.35)tocarClipe('Walking',{loop:true,fade:.2});
+        else tocarClipe('Idle',{loop:true,fade:.3});
+      }
+      mixer.update(dt);
+      mickey.position.y=LIMITES.chao+estado.alturaPulo;
+    }else animarProcedural(t,dt);
+    camAlvo.set(mickey.position.x,mickey.position.y+1.55,mickey.position.z);
+    _v.set(camAlvo.x-Math.sin(camYaw)*Math.cos(camPitch)*camDist,
+           Math.max(camAlvo.y+Math.sin(camPitch)*camDist,LIMITES.chao+.6),
+           camAlvo.z-Math.cos(camYaw)*Math.cos(camPitch)*camDist);
+    camPos.lerp(_v,Math.min(1,dt*5.5));
+    camera.position.copy(camPos);camera.lookAt(camAlvo);
+    sol.position.set(mickey.position.x+18,30,mickey.position.z+12);
+    sol.target.position.copy(mickey.position);
+  }
+  renderer.render(scene,camera);
+  fpsN++;fpsT+=dt;
+  if(fpsT>=.5){fpsEl.textContent=Math.round(fpsN/fpsT)+' FPS';fpsN=0;fpsT=0;}
+}
+addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);});
+window.__jogo={get mickey(){return mickey},estado,tocarAcao,pular,
+  andar(frente=1,lado=0){joy.y=-frente;joy.x=lado;},parar(){joy.x=joy.y=0;},
+  camera(yaw,pitch,dist){if(yaw!==undefined)camYaw=yaw;if(pitch!==undefined)camPitch=pitch;if(dist!==undefined)camDist=dist;}};
+iniciar().catch(err=>{loadmsg.textContent='Ops! Não carregou: '+err.message;console.error(err);});
+loop();
+</script>
+</body>
+</html>
