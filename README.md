@@ -1,6 +1,6 @@
 # A Casa do Mickey Mouse — jogo web
 
-Mundo aberto jogável no navegador: ande com o Mickey pela Casa do Mickey Mouse.
+Mundo aberto jogável no navegador: ande com o Mickey pela Casa do Mickey Mouse — ou vire o Doctor Doom e voe pelo parque.
 
 ## Como jogar
 - **Andar:** WASD / setas ou joystick virtual (celular)
@@ -9,6 +9,9 @@ Mundo aberto jogável no navegador: ande com o Mickey pela Casa do Mickey Mouse.
 - **Ré:** puxar pra trás · **Virada rápida:** inverter a direção correndo
 - **Rir:** F ou botão RIR 😂 · **Apontar:** E ou botão APONTAR
 - **Câmera:** arrastar na tela · roda do mouse = zoom
+- **Trocar de personagem:** Tab/T ou botão TROCAR (Mickey ↔ Doctor Doom)
+- **Voar (Doom):** F ou Espaço decola/pousa · Espaço segurado sobe ·
+  C desce · Shift acelera · no celular: VOAR, SUBIR, DESCER, joystick voa
 
 ## Movimentos e expressões
 11 animações adaptadas ao Mickey (parado, andar, correr, ré, virada 180°,
@@ -28,6 +31,9 @@ direita na tela é direita no jogo, no teclado e no joystick.
   by anaskamilzakaria (https://sketchfab.com/anaskamilzakaria)
   licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
 - Mickey: rig Clubhouse (autor pede crédito ao publicar — ver docs/MICKEY.md)
+- Doctor Doom: modelo Sketchfab mandado pelo Anthony, capa verde clássica,
+  otimizado pra web (malha decimada, texturas 512, GLB de 1,7 MB) com
+  Idle/andar/correr/ré adaptados e voo procedural com capa e energia
 - Three.js: MIT (vendor/THREE-LICENSE.txt)
 
 Projeto de fã, sem afiliação com a Disney.

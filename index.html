@@ -24,7 +24,7 @@
   #hud{position:fixed;inset:0;z-index:10;pointer-events:none;opacity:0;transition:opacity .5s}
   #hud.on{opacity:1}
   #title{position:absolute;top:calc(10px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);background:#d62828;color:#fff;font-weight:900;font-size:clamp(14px,4.6vw,22px);padding:7px 20px;border-radius:999px;border:3px solid #fff;box-shadow:0 4px 0 rgba(0,0,0,.25);white-space:nowrap}
-  #hint{position:absolute;top:calc(56px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);background:rgba(255,255,255,.88);color:#17557a;font-weight:700;font-size:13px;padding:4px 14px;border-radius:999px;white-space:nowrap}
+  #hint{position:absolute;top:calc(56px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);background:rgba(255,255,255,.88);color:#17557a;font-weight:700;font-size:13px;padding:4px 14px;border-radius:999px;white-space:nowrap;max-width:94vw;overflow:hidden;text-overflow:ellipsis}
   #credits{position:absolute;left:8px;bottom:calc(6px + env(safe-area-inset-bottom));color:rgba(255,255,255,.9);font-size:10px;text-shadow:0 1px 2px rgba(0,0,0,.5);max-width:46vw}
   #fps{position:absolute;right:10px;top:calc(10px + env(safe-area-inset-top));background:rgba(0,0,0,.55);color:#7CFC00;font:700 13px monospace;padding:3px 9px;border-radius:8px;display:none}
   #joy{position:absolute;left:calc(18px + env(safe-area-inset-left));bottom:calc(26px + env(safe-area-inset-bottom));width:128px;height:128px;border-radius:50%;background:rgba(255,255,255,.28);border:3px solid rgba(255,255,255,.85);pointer-events:auto;touch-action:none}
@@ -33,6 +33,7 @@
   .abtn{width:64px;height:64px;border-radius:50%;border:3px solid #fff;color:#fff;font-weight:900;font-size:11px;padding:0;box-shadow:0 4px 0 rgba(0,0,0,.3);cursor:pointer;touch-action:none;user-select:none;-webkit-user-select:none}
   .abtn:active,.abtn.ativo{transform:translateY(3px);box-shadow:0 1px 0 rgba(0,0,0,.3)}
   #btnPular{background:#2a9d8f}#btnCorrer{background:#4361ee}#btnRir{background:#f77f00}#btnApontar{background:#d62828}
+  #btnTrocar{grid-column:1/3;width:140px;height:42px;border-radius:999px;background:#1b4332;font-size:12px}
   /* desktop com mouse/teclado: sem joystick/botões de toque na tela */
   @media (hover:hover) and (pointer:fine){ #joy,#btns{display:none} }
 </style>
@@ -47,7 +48,7 @@
 </div>
 <div id="hud">
   <div id="title">🏠 A Casa do Mickey Mouse</div>
-  <div id="hint">WASD pra andar · Shift corre · Espaço pula · F ri · E aponta</div>
+  <div id="hint">WASD pra andar · Shift corre · Espaço pula · F ri · E aponta · Tab vira o Doom</div>
   <div id="fps"></div>
   <div id="joy"><div id="joyKnob"></div></div>
   <div id="btns">
@@ -55,8 +56,9 @@
     <button class="abtn" id="btnApontar">APONTAR</button>
     <button class="abtn" id="btnCorrer">CORRER</button>
     <button class="abtn" id="btnPular">PULAR</button>
+    <button class="abtn" id="btnTrocar">TROCAR 🔁 DOOM</button>
   </div>
-  <div id="credits">Cenário “mickey_mouse_clubhouse” por anaskamilzakaria (CC-BY-4.0)</div>
+  <div id="credits">Cenário “mickey_mouse_clubhouse” por anaskamilzakaria (CC-BY-4.0) · Projeto de fã</div>
 </div>
 <script type="importmap">
 {"imports":{"three":"./vendor/three.module.js","three/addons/":"./vendor/addons/"}}
@@ -130,8 +132,11 @@ manager.onProgress=(u,d,t)=>{bar.style.width=Math.round(d/t*100)+'%';};
 const loader=new GLTFLoader(manager);
 const load=url=>new Promise((res,rej)=>loader.load(url,res,undefined,rej));
 
-let mickey,mixer,clips={},ossos={},repouso={};
-const estado={rotY:SPAWN.rotY,vy:0,noChao:true,fase:0,acao:null,acaoT:0,correndo:false,velocidade:0,alturaPulo:0};
+let mickey,doom,jogador,mixer,clips={},ossos={},repouso={};
+let mickeyMixer,mickeyClips={},doomMixer,doomClips={},doomOssos={},doomRepouso={},capaOssos=[];
+let energiaE,energiaD;
+const estado={rotY:SPAWN.rotY,vy:0,noChao:true,fase:0,acao:null,acaoT:0,correndo:false,velocidade:0,alturaPulo:0,
+  personagem:'mickey',voando:false,pousando:false,altura:0,alturaAlvo:0,vooBlend:0,pitchVoo:0,subirBtn:false,descerBtn:false};
 
 function acharOsso(...ps){const ns=Object.keys(ossos);for(const p of ps){const n=ns.find(n=>p.test(n));if(n)return ossos[n];}return null;}
 function mapearOssos(root){
@@ -229,10 +234,15 @@ function tocarAcao(nome){
 
 const teclas={};
 addEventListener('keydown',e=>{teclas[e.code]=true;
-  if(e.code==='Space'){e.preventDefault();pular();}
-  if(e.code==='KeyE')tocarAcao('apontar');
-  if(e.code==='KeyF')tocarAcao('rir');
-  if(e.code==='KeyQ')tocarAcao('joia');});
+  if(e.code==='Tab'){e.preventDefault();trocarPersonagem();}
+  if(e.code==='KeyT')trocarPersonagem();
+  if(e.code==='Space'){e.preventDefault();
+    if(estado.personagem==='doom'){if(!estado.voando)alternarVoo();}
+    else pular();}
+  if(e.code==='KeyV'&&estado.personagem==='doom')alternarVoo();
+  if(e.code==='KeyE'&&estado.personagem==='mickey')tocarAcao('apontar');
+  if(e.code==='KeyF'){if(estado.personagem==='doom')alternarVoo();else tocarAcao('rir');}
+  if(e.code==='KeyQ'&&estado.personagem==='mickey')tocarAcao('joia');});
 addEventListener('keyup',e=>teclas[e.code]=false);
 
 const joy={x:0,y:0,id:null};
@@ -277,14 +287,54 @@ function pular(){
   estado.travadoAte=performance.now()+estado.pulo.fim*1000;
 }
 const btn=(id,fn)=>document.getElementById(id).addEventListener('pointerdown',e=>{e.preventDefault();fn(e.currentTarget);});
-btn('btnPular',pular);
-btn('btnRir',()=>tocarAcao('rir'));
-btn('btnApontar',()=>tocarAcao('apontar'));
+const btnSegurar=(id,campo)=>{const el=document.getElementById(id);
+  el.addEventListener('pointerdown',e=>{if(estado.personagem==='doom'&&estado.voando)estado[campo]=true;});
+  for(const ev of ['pointerup','pointercancel','pointerleave'])el.addEventListener(ev,()=>estado[campo]=false);};
+btn('btnPular',()=>{if(estado.personagem==='doom'){if(!estado.voando)alternarVoo();}else pular();});
+btn('btnRir',()=>{if(estado.personagem==='doom')alternarVoo();else tocarAcao('rir');});
+btn('btnApontar',()=>{if(estado.personagem==='mickey')tocarAcao('apontar');});
+btnSegurar('btnApontar','subirBtn');
+btnSegurar('btnPular','descerBtn');
+btn('btnTrocar',()=>trocarPersonagem());
 btn('btnCorrer',el=>{estado.correndo=!estado.correndo;el.classList.toggle('ativo',estado.correndo);});
+
+function atualizarHUD(){
+  const doomAtivo=estado.personagem==='doom';
+  document.getElementById('btnRir').textContent=doomAtivo?'VOAR 🟢':'RIR 😂';
+  document.getElementById('btnApontar').textContent=doomAtivo?'SUBIR ⬆':'APONTAR';
+  document.getElementById('btnPular').textContent=doomAtivo?'DESCER ⬇':'PULAR';
+  document.getElementById('btnTrocar').textContent=doomAtivo?'TROCAR 🔁 MICKEY':'TROCAR 🔁 DOOM';
+  document.getElementById('hint').textContent=isMobile
+    ?(doomAtivo?'Joystick pra voar · VOAR decola/pousa · SUBIR/DESCER altura':'Joystick pra andar · arraste pra olhar')
+    :(doomAtivo?'WASD voa · F/Espaço decola e pousa · Espaço sobe · C desce · Shift acelera · Tab volta pro Mickey'
+               :'WASD pra andar · Shift corre · Espaço pula · F ri · E aponta · Tab vira o Doom');
+}
+function trocarPersonagem(){
+  if(!mickey||!doom)return;
+  const de=estado.personagem==='mickey'?mickey:doom;
+  estado.personagem=estado.personagem==='mickey'?'doom':'mickey';
+  jogador=estado.personagem==='mickey'?mickey:doom;
+  jogador.position.set(de.position.x,LIMITES.chao,de.position.z);
+  jogador.rotation.set(0,estado.rotY,0);
+  de.visible=false;jogador.visible=true;
+  mixer=estado.personagem==='mickey'?mickeyMixer:doomMixer;
+  clips=estado.personagem==='mickey'?mickeyClips:doomClips;
+  acaoAtual=null;clipeAtual='';
+  estado.velocidade=0;estado.pulo=null;estado.alturaPulo=0;
+  estado.voando=false;estado.pousando=false;estado.altura=0;estado.alturaAlvo=0;estado.pitchVoo=0;
+  estado.travadoAte=0;estado.acao=null;estado.modoCorrida=false;
+  camDist=estado.personagem==='doom'?5.6:3.9;
+  atualizarHUD();
+}
+function alternarVoo(){
+  if(estado.personagem!=='doom'||!doom)return;
+  if(!estado.voando){estado.voando=true;estado.pousando=false;estado.alturaAlvo=Math.max(estado.alturaAlvo,1.45);}
+  else{estado.pousando=true;estado.alturaAlvo=0;}
+}
 
 async function iniciar(){
   loadmsg.textContent='Montando a Casa do Mickey…';
-  const [cenarioG,mickeyG]=await Promise.all([load('assets/cenario.glb'),load('assets/mickey.glb')]);
+  const [cenarioG,mickeyG,doomG]=await Promise.all([load('assets/cenario.glb'),load('assets/mickey.glb'),load('assets/doom.glb')]);
   const cenario=cenarioG.scene;
   cenario.scale.setScalar(0.0006); /* 44m -> ~26m, porta ~3,3m pro Mickey de 1,10 */
   cenario.traverse(o=>{if(o.isMesh){o.castShadow=false;o.receiveShadow=true;}}); /* sombra só do Mickey: fps no A32 */
@@ -295,14 +345,116 @@ async function iniciar(){
   scene.add(mickey);
   mapearOssos(mickey);
   if(mickeyG.animations.length){
-    mixer=new THREE.AnimationMixer(mickey);
-    for(const c of mickeyG.animations)clips[c.name]=c;
-    console.log('[Mickey] clipes:',Object.keys(clips).join(', '));
+    mickeyMixer=new THREE.AnimationMixer(mickey);
+    for(const c of mickeyG.animations)mickeyClips[c.name]=c;
+    console.log('[Mickey] clipes:',Object.keys(mickeyClips).join(', '));
   }
+  /* Doctor Doom: normaliza escala (1,85m), pés no chão, centro no eixo */
+  doom=new THREE.Group();doom.rotation.order='YXZ';
+  const doomInner=doomG.scene;
+  doomInner.traverse(o=>{if(o.isMesh){o.castShadow=true;o.frustumCulled=false;
+    if(o.material){o.material.roughness=.48;o.material.metalness=.08;
+      o.material.color.setRGB(1.5,1.5,1.5);}}}); /* textura original é escura */
+  doom.add(doomInner);scene.add(doom);
+  doom.position.set(SPAWN.x,LIMITES.chao,SPAWN.z);doom.visible=false;
+  doomInner.traverse(o=>{if(o.isBone){
+    /* GLTFLoader sanitiza nomes (tira ':' e '.'): normaliza igual aqui */
+    const limpo=o.name.replace(/_\d+$/,'').replace(/[^a-zA-Z0-9]/g,'');
+    o.userData.chave=limpo;
+    if(!doomOssos[limpo]){doomOssos[limpo]=o;doomRepouso[limpo]=o.quaternion.clone();}
+    if(/^Cloak/.test(o.name))capaOssos.push(o);
+  }});
+  /* normaliza pelos OSSOS (a caixa da malha skinada não acompanha o rig):
+     1,85m de altura, quadril no eixo, pés no chão */
+  {
+    const O=n=>doomOssos['mixamorig'+n];
+    const pos=n=>O(n).getWorldPosition(new THREE.Vector3());
+    doom.updateMatrixWorld(true);
+    const alturaBruta=pos('Head').y-pos('LeftFoot').y+0.32;
+    doomInner.scale.setScalar(1.85/alturaBruta);
+    doom.updateMatrixWorld(true);
+    const quadril=pos('Hips'),pe=Math.min(pos('LeftFoot').y,pos('RightFoot').y)-0.09;
+    doomInner.position.x-=quadril.x-SPAWN.x;
+    doomInner.position.z-=quadril.z-SPAWN.z;
+    doomInner.position.y-=pe-LIMITES.chao;
+    doom.updateMatrixWorld(true);
+    console.log('[Doom] quadril',pos('Hips').toArray().map(v=>+v.toFixed(2)),
+                'cabecaY',+pos('Head').y.toFixed(2),'peY',+pos('LeftFoot').y.toFixed(2));
+  }
+  if(doomG.animations.length){
+    doomMixer=new THREE.AnimationMixer(doomInner);
+    for(const c of doomG.animations)doomClips[c.name]=c;
+    console.log('[Doom] clipes:',Object.keys(doomClips).join(', '),'capa ossos:',capaOssos.length);
+  }
+  /* energia verde nas mãos (propulsão do voo) */
+  const cv=document.createElement('canvas');cv.width=cv.height=128;
+  const ctx=cv.getContext('2d');
+  const grad=ctx.createRadialGradient(64,64,2,64,64,64);
+  grad.addColorStop(0,'rgba(220,255,220,1)');grad.addColorStop(.35,'rgba(80,255,120,.85)');
+  grad.addColorStop(1,'rgba(0,180,60,0)');
+  ctx.fillStyle=grad;ctx.fillRect(0,0,128,128);
+  const texEnergia=new THREE.CanvasTexture(cv);
+  const matEnergia=()=>new THREE.SpriteMaterial({map:texEnergia,blending:THREE.AdditiveBlending,depthWrite:false,transparent:true});
+  energiaE=new THREE.Sprite(matEnergia());energiaD=new THREE.Sprite(matEnergia());
+  energiaE.scale.setScalar(.3);energiaD.scale.setScalar(.3);
+  energiaE.visible=energiaD.visible=false;
+  scene.add(energiaE,energiaD);
+  jogador=mickey;mixer=mickeyMixer;clips=mickeyClips;
   document.getElementById('loading').classList.add('done');
   document.getElementById('hud').classList.add('on');
-  if(isMobile)document.getElementById('hint').textContent='Joystick pra andar · arraste pra olhar';
+  atualizarHUD();
   window.__JOGO_PRONTO__=true;
+}
+
+const _v1=new THREE.Vector3(),_v2=new THREE.Vector3(),_v3=new THREE.Vector3();
+const _q1=new THREE.Quaternion(),_q2=new THREE.Quaternion();
+function mirarOsso(osso,filho,dirCorpo,blend){
+  if(!osso||!filho||blend<=0)return;
+  _v3.copy(dirCorpo).applyQuaternion(doom.getWorldQuaternion(_q1)).normalize();
+  osso.getWorldPosition(_v1);filho.getWorldPosition(_v2);
+  _v2.sub(_v1);if(_v2.lengthSq()<1e-8)return;_v2.normalize();
+  _q2.setFromUnitVectors(_v2,_v3);
+  osso.getWorldQuaternion(_q1);
+  _q2.multiply(_q1); /* rotação mundial desejada */
+  if(osso.parent){osso.parent.getWorldQuaternion(_q1);_q1.invert();_q2.premultiply(_q1);}
+  osso.quaternion.slerp(_q2,Math.min(1,blend));
+}
+function poseVoo(t){
+  const b=estado.vooBlend;if(b<=0.01&&estado.personagem!=='doom')return;
+  const rapido=THREE.MathUtils.clamp(estado.velocidade/9,0,1);
+  const O=n=>doomOssos['mixamorig'+n];
+  /* tronco ereto com leve inclinação, cabeça olhando pra frente */
+  mirarOsso(O('Spine1'),O('Neck'),_v1.set(0,1,.18+rapido*.25),b);
+  mirarOsso(O('Neck'),O('Head'),_v1.set(0,1,.3),b*.8);
+  for(const lado of ['Left','Right']){
+    const s=lado==='Left'?1:-1;
+    /* braço fora do corpo: hover aberto pra baixo, rápido varrido pra trás */
+    mirarOsso(O(lado+'Arm'),O(lado+'ForeArm'),
+      _v1.set(s*(0.92-rapido*.3),-0.42+rapido*.18,-0.28-rapido*.62),b);
+    mirarOsso(O(lado+'ForeArm'),O(lado+'Hand'),
+      _v1.set(s*(0.5-rapido*.15),-0.8+rapido*.3,0.22-rapido*1.0),b);
+    /* pernas retas, leve tesoura, pés pra trás */
+    const frente=lado==='Left'?0.16:-0.05;
+    mirarOsso(O(lado+'UpLeg'),O(lado+'Leg'),_v1.set(s*0.13,-1,-0.22+frente),b);
+    mirarOsso(O(lado+'Leg'),O(lado+'Foot'),_v1.set(s*0.09,-1,-0.34+frente*.5),b);
+  }
+  /* capa: onda com atraso pra ponta, varrida pra trás no voo */
+  capaOssos.forEach((osso,i)=>{
+    const filho=osso.children.find(c=>c.isBone);
+    if(!filho)return;
+    const onda=Math.sin(t*5.2-i*.65)*.16;
+    if(b>0.02)mirarOsso(osso,filho,_v1.set(onda,-0.5-rapido*.1,-0.85),Math.min(1,b*1.2));
+    else osso.quaternion.slerp(doomRepouso[osso.userData.chave]||osso.quaternion,.08);
+  });
+  /* energia nas mãos */
+  const mostrar=estado.personagem==='doom'&&b>0.08;
+  energiaE.visible=energiaD.visible=mostrar;
+  if(mostrar){
+    const pulso=.3+Math.sin(t*11)*.05+rapido*.16;
+    for(const [sprite,osso] of [[energiaE,O('LeftHand')],[energiaD,O('RightHand')]]){
+      if(osso){osso.getWorldPosition(sprite.position);sprite.scale.setScalar(pulso);}
+    }
+  }
 }
 
 const relogio=new THREE.Clock();
@@ -315,7 +467,7 @@ function loop(){
   requestAnimationFrame(loop);
   /* dt real até 0,1s: em fps baixo o jogo não entra em câmera lenta */
   const dt=Math.min(relogio.getDelta(),.1),t=relogio.elapsedTime;
-  if(mickey){
+  if(jogador){
     let ix=joy.x,iz=joy.y;
     if(teclas.KeyW||teclas.ArrowUp)iz-=1;
     if(teclas.KeyS||teclas.ArrowDown)iz+=1;
@@ -323,13 +475,19 @@ function loop(){
     if(teclas.KeyD||teclas.ArrowRight)ix+=1;
     const mag=Math.min(1,Math.hypot(ix,iz));
     const querCorrer=estado.correndo||teclas.ShiftLeft||teclas.ShiftRight;
-    const deRe=iz>.55&&Math.abs(ix)<.5&&mag>.5;
+    const doomAtivo=estado.personagem==='doom';
+    const deRe=!estado.voando&&iz>.55&&Math.abs(ix)<.5&&mag>.5;
     estado.deRe=deRe;
     const travado=performance.now()<(estado.travadoAte||0);
     /* Velocidades casadas com a passada medida dos clipes (patinação era
        5,9× andando e 3,8× correndo): andar 1,7, correr 3,5, ré 1,15 m/s,
        com timeScale proporcional à velocidade todo frame. */
-    let velAlvo=travado&&!estado.pulo?0:mag*(deRe?1.15:querCorrer?3.5:1.7);
+    /* Mickey: velocidades casadas com a passada (correção anterior).
+       Doom no chão: perna longa, andar 2,2 / correr 4,6 / ré 1,5.
+       Doom voando: 6,5, Shift acelera pra 11. */
+    let velAlvo=travado&&!estado.pulo?0:mag*(estado.voando?(querCorrer?11:6.5)
+      :doomAtivo?(deRe?1.5:querCorrer?4.6:2.2)
+      :(deRe?1.15:querCorrer?3.5:1.7));
     let dif=0;
     if(mag>.08&&!travado){
       /* Direção relativa à câmera: direita da tela = direita.
@@ -340,7 +498,7 @@ function loop(){
       while(dif<-Math.PI)dif+=Math.PI*2;
       /* freia na curva fechada em vez de pivotar patinando */
       if(!deRe&&Math.abs(dif)>1.05)velAlvo*=Math.max(.35,Math.cos(dif));
-      const maxGiro=(querCorrer?5.2:7.3)*dt*(.35+.65*Math.min(1,Math.abs(dif)/1.2));
+      const maxGiro=(estado.voando?3.4:querCorrer?5.2:7.3)*dt*(.35+.65*Math.min(1,Math.abs(dif)/1.2));
       estado.rotY+=THREE.MathUtils.clamp(dif,-maxGiro,maxGiro);
     }
     if(estado.pulo){ /* agachamento/absorção do pulo: momento reduzido */
@@ -351,16 +509,37 @@ function loop(){
     estado.velocidade+=(velAlvo-estado.velocidade)*(1-Math.exp(-taxa*dt));
     if(estado.velocidade<.02&&velAlvo===0)estado.velocidade=0;
     const passo=estado.velocidade*dt*(deRe&&!travado?-1:1);
-    mickey.position.x+=Math.sin(estado.rotY)*passo;
-    mickey.position.z+=Math.cos(estado.rotY)*passo;
-    mickey.rotation.y=estado.rotY;
-    {const dx=mickey.position.x-LIMITES.centroX,dz=mickey.position.z-LIMITES.centroZ;
+    jogador.position.x+=Math.sin(estado.rotY)*passo;
+    jogador.position.z+=Math.cos(estado.rotY)*passo;
+    jogador.rotation.y=estado.rotY;
+    {const dx=jogador.position.x-LIMITES.centroX,dz=jogador.position.z-LIMITES.centroZ;
      const d=Math.hypot(dx,dz);
-     if(d>LIMITES.raio){mickey.position.x=LIMITES.centroX+dx/d*LIMITES.raio;
-                        mickey.position.z=LIMITES.centroZ+dz/d*LIMITES.raio;}}
+     if(d>LIMITES.raio){jogador.position.x=LIMITES.centroX+dx/d*LIMITES.raio;
+                        jogador.position.z=LIMITES.centroZ+dz/d*LIMITES.raio;}}
     for(const c of COLISORES){
-      const dx=mickey.position.x-c.x,dz=mickey.position.z-c.z,d2=dx*dx+dz*dz,r=c.r+.42;
-      if(d2<r*r&&d2>1e-6){const d=Math.sqrt(d2);mickey.position.x=c.x+dx/d*r;mickey.position.z=c.z+dz/d*r;}
+      /* voando alto passa por cima do parque; a casa (colisor grande)
+         continua barrando até ~6m de altura */
+      const tetoColisor=c.r>1.6?6:1.3;
+      if(estado.voando&&estado.altura>tetoColisor)continue;
+      const dx=jogador.position.x-c.x,dz=jogador.position.z-c.z,d2=dx*dx+dz*dz,r=c.r+.42;
+      if(d2<r*r&&d2>1e-6){const d=Math.sqrt(d2);jogador.position.x=c.x+dx/d*r;jogador.position.z=c.z+dz/d*r;}
+    }
+    /* voo: subir/descer mudam a altura-alvo; altura persegue suave */
+    if(doomAtivo){
+      if(estado.voando&&!estado.pousando){
+        const sobe=teclas.Space||estado.subirBtn,desce=teclas.KeyC||teclas.ControlLeft||estado.descerBtn;
+        if(sobe)estado.alturaAlvo=Math.min(13,estado.alturaAlvo+4.6*dt);
+        if(desce)estado.alturaAlvo=Math.max(0,estado.alturaAlvo-4.6*dt);
+        if(desce&&estado.alturaAlvo<=0.01)estado.pousando=true;
+      }
+      const difAlt=estado.alturaAlvo-estado.altura;
+      estado.altura+=THREE.MathUtils.clamp(difAlt,-4.8*dt,4.8*dt)
+        *(estado.pousando||Math.abs(difAlt)>.6?1:.55);
+      if(estado.pousando&&estado.altura<=0.06){estado.altura=0;estado.voando=false;estado.pousando=false;}
+      estado.vooBlend+=((estado.voando?1:0)-estado.vooBlend)*(1-Math.exp(-4.5*dt));
+      const pitchAlvo=estado.voando?0.16+THREE.MathUtils.clamp(estado.velocidade/11,0,1)*0.5:0;
+      estado.pitchVoo+=(pitchAlvo-estado.pitchVoo)*(1-Math.exp(-3.5*dt));
+      doom.rotation.x=estado.pitchVoo;
     }
     if(estado.pulo){
       const p=estado.pulo,tp=(performance.now()-p.t0)/1000;
@@ -374,39 +553,57 @@ function loop(){
     if(mixer){
       if(!travado){
         const v=estado.velocidade;
-        if(v>2.1)estado.modoCorrida=true;
-        if(v<1.9)estado.modoCorrida=false;
-        if(deRe&&v>.22)tocarClipe('Running_Backward',{loop:true,fade:.18,vel:Math.max(.7,v/.85)});
-        else if(estado.modoCorrida&&v>.22)tocarClipe('Running',{loop:true,fade:.22,vel:Math.max(1,v/1.85)});
-        else if(v>.22)tocarClipe('Walking',{loop:true,fade:.22,vel:Math.max(.8,v/.78)});
-        else tocarClipe('Idle',{loop:true,fade:.3});
+        if(doomAtivo){
+          if(v>3.1)estado.modoCorrida=true;
+          if(v<2.7)estado.modoCorrida=false;
+          if(estado.voando)tocarClipe('Idle',{loop:true,fade:.35,vel:.55});
+          else if(deRe&&v>.25)tocarClipe('Running_Backward',{loop:true,fade:.18,vel:Math.max(.7,v/1.5)});
+          else if(estado.modoCorrida&&v>.25)tocarClipe('Running',{loop:true,fade:.22,vel:Math.max(.85,v/3.4)});
+          else if(v>.25)tocarClipe('Walking',{loop:true,fade:.22,vel:Math.max(.75,v/1.55)});
+          else tocarClipe('Idle',{loop:true,fade:.3});
+        }else{
+          if(v>2.1)estado.modoCorrida=true;
+          if(v<1.9)estado.modoCorrida=false;
+          if(deRe&&v>.22)tocarClipe('Running_Backward',{loop:true,fade:.18,vel:Math.max(.7,v/.85)});
+          else if(estado.modoCorrida&&v>.22)tocarClipe('Running',{loop:true,fade:.22,vel:Math.max(1,v/1.85)});
+          else if(v>.22)tocarClipe('Walking',{loop:true,fade:.22,vel:Math.max(.8,v/.78)});
+          else tocarClipe('Idle',{loop:true,fade:.3});
+        }
       }
       mixer.update(dt);
-      mickey.position.y=LIMITES.chao+estado.alturaPulo;
-      /* metade do bob do spine de volta: lift anti-penetração exagerava */
-      if(['Walking','Running','Running_Backward'].includes(clipeAtual)&&ossos._spine)
-        mickey.position.y-=THREE.MathUtils.clamp(.35*(ossos._spine.position.y-.338),-.02,.02);
+      if(doomAtivo){
+        poseVoo(t);
+        jogador.position.y=LIMITES.chao+estado.altura+Math.sin(estado.pitchVoo)*.62
+          +(estado.voando?Math.sin(t*2.1)*.05*estado.vooBlend:0);
+      }else{
+        jogador.position.y=LIMITES.chao+estado.alturaPulo;
+        /* metade do bob do spine de volta: lift anti-penetração exagerava */
+        if(['Walking','Running','Running_Backward'].includes(clipeAtual)&&ossos._spine)
+          jogador.position.y-=THREE.MathUtils.clamp(.35*(ossos._spine.position.y-.338),-.02,.02);
+      }
     }else animarProcedural(t,dt);
-    camAlvo.set(mickey.position.x,mickey.position.y+1.35,mickey.position.z);
+    camAlvo.set(jogador.position.x,jogador.position.y+(doomAtivo?1.5:1.35),jogador.position.z);
     _v.set(camAlvo.x-Math.sin(camYaw)*Math.cos(camPitch)*camDist,
            Math.max(camAlvo.y+Math.sin(camPitch)*camDist,LIMITES.chao+.6),
            camAlvo.z-Math.cos(camYaw)*Math.cos(camPitch)*camDist);
     camPos.lerp(_v,1-Math.exp(-5.5*dt));
     camera.position.copy(camPos);camera.lookAt(camAlvo);
-    sol.position.set(mickey.position.x+18,30,mickey.position.z+12);
-    sol.target.position.copy(mickey.position);
+    sol.position.set(jogador.position.x+18,30,jogador.position.z+12);
+    sol.target.position.copy(jogador.position);
   }
   renderer.render(scene,camera);
   fpsN++;fpsT+=dt;
   if(fpsT>=.5){fpsEl.textContent=Math.round(fpsN/fpsT)+' FPS';fpsN=0;fpsT=0;}
 }
 addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);});
-window.__jogo={get mickey(){return mickey},estado,tocarAcao,pular,
+window.__jogo={get mickey(){return mickey},get doom(){return doom},get jogador(){return jogador},
+  estado,tocarAcao,pular,trocarPersonagem,alternarVoo,
+  get doomOssos(){return doomOssos},
   get clipe(){return clipeAtual},
   andar(frente=1,lado=0){joy.y=-frente;joy.x=lado;},parar(){joy.x=joy.y=0;},
   camera(yaw,pitch,dist){if(yaw!==undefined)camYaw=yaw;if(pitch!==undefined)camPitch=pitch;if(dist!==undefined)camDist=dist;},
   /* posição do Mickey na tela em NDC (-1 esquerda, +1 direita) p/ testes */
-  tela(){if(!mickey)return null;const v=mickey.position.clone();v.y+=.6;v.project(camera);
+  tela(){if(!jogador)return null;const v=jogador.position.clone();v.y+=.6;v.project(camera);
     return {x:+v.x.toFixed(3),y:+v.y.toFixed(3)};}};
 iniciar().catch(err=>{loadmsg.textContent='Ops! Não carregou: '+err.message;console.error(err);});
 loop();
